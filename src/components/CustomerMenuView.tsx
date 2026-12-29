@@ -8,7 +8,7 @@ import {
   ShoppingBag,
   X,
 } from 'lucide-react';
-import {CATEGORY_ORDER} from '../data/phuzionData';
+import {CATEGORY_ORDER, getCategoryEmoji} from '../data/phuzionData';
 import {
   CafeSettings,
   CartItem,
@@ -109,11 +109,20 @@ export function CustomerMenuView({
     return [...orderedNames.filter((name) => present.has(name)), ...extras];
   }, [menu, sectionFilter]);
 
+  const featuredItems = useMemo(
+    () => menu.filter((item) => item.featured && item.available),
+    [menu]
+  );
+
   const groupedMenu = useMemo(() => {
     const q = search.trim().toLowerCase();
     const filtered = menu.filter((item) => {
       if (sectionFilter !== 'All' && item.section !== sectionFilter) return false;
-      if (categoryFilter !== 'All' && item.category !== categoryFilter) return false;
+      if (categoryFilter === '__highlights__') {
+        if (!item.featured) return false;
+      } else if (categoryFilter !== 'All' && item.category !== categoryFilter) {
+        return false;
+      }
       if (q) {
         const hay = `${item.name} ${item.category} ${item.note || ''}`.toLowerCase();
         return hay.includes(q);
@@ -180,7 +189,10 @@ export function CustomerMenuView({
                   {settings.greetingNote}
                 </p>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#655B57] pt-1">
-                  <span>Floor: {activeZone.label}</span>
+                  <span>
+                    Floor: {activeZone.label}
+                    {tableLabel.trim() ? ` · ${tableLabel.trim()}` : ''}
+                  </span>
                   {!isCustomerQrMode && (
                     <>
                       <span aria-hidden="true">·</span>
@@ -305,22 +317,144 @@ export function CustomerMenuView({
               >
                 All Categories
               </button>
+              {featuredItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCategoryFilter('__highlights__')}
+                  className={`min-h-[36px] px-3.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
+                    categoryFilter === '__highlights__'
+                      ? 'bg-[#261E24] border-[#261E24] text-white'
+                      : 'bg-[#FDF9F3] border-[#E5D7C3] text-[#7D6548] hover:text-[#261E24]'
+                  }`}
+                >
+                  <span aria-hidden="true">⭐</span>
+                  <span>Highlights</span>
+                </button>
+              )}
               {availableCategories.map((cat) => (
                 <button
                   key={cat}
                   type="button"
                   onClick={() => setCategoryFilter(cat)}
-                  className={`min-h-[36px] px-3.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+                  className={`min-h-[36px] px-3.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
                     categoryFilter === cat
                       ? 'bg-[#261E24] border-[#261E24] text-white'
                       : 'bg-white border-[#E4DDD5] text-[#655B57] hover:text-[#261E24]'
                   }`}
                 >
-                  {cat}
+                  <span aria-hidden="true">{getCategoryEmoji(cat)}</span>
+                  <span>{cat}</span>
                 </button>
               ))}
             </div>
           </div>
+
+          {/* Aesthetic House Highlights Spotlight */}
+          {featuredItems.length > 0 &&
+            !search.trim() &&
+            sectionFilter === 'All' &&
+            categoryFilter === 'All' && (
+              <section className="space-y-3">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#261E24] tracking-tight">
+                    House Highlights
+                  </h2>
+                  <span className="text-xs text-[#655B57]">
+                    {featuredItems.length} signature picks
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                  {featuredItems.map((item) => {
+                    const hasVariants = Boolean(item.variants && item.variants.length > 0);
+                    const activeVariantLabel = hasVariants
+                      ? selectedVariants[item.id] || item.variants![0].label
+                      : undefined;
+                    const activeVariant = hasVariants
+                      ? item.variants!.find((v) => v.label === activeVariantLabel) ||
+                        item.variants![0]
+                      : undefined;
+                    const displayPrice = activeVariant ? activeVariant.price : item.price;
+                    const cartKey = `${item.id}__${activeVariant ? activeVariant.label : 'base'}`;
+                    const qty = cartMap.get(cartKey) || 0;
+                    const itemEmoji = item.emoji || getCategoryEmoji(item.category);
+
+                    return (
+                      <article
+                        key={`highlight-${item.id}`}
+                        className="bg-[#FDF9F3] border border-[#E5D7C3] rounded-xl p-4 flex flex-col justify-between gap-3 transition-transform duration-200 hover:-translate-y-0.5"
+                      >
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 text-xs text-[#7D6548]">
+                            <span>
+                              {item.highlightLabel || 'Highlighted'} · {item.category}
+                            </span>
+                            <span aria-hidden="true" className="text-lg leading-none">
+                              {itemEmoji}
+                            </span>
+                          </div>
+                          <h3 className="text-[15px] font-semibold text-[#261E24] leading-snug">
+                            {item.name}
+                          </h3>
+                          {item.note && (
+                            <p className="text-xs text-[#655B57] leading-snug">{item.note}</p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#ECE2D4]">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-sm font-semibold font-mono-num text-[#261E24]">
+                              {formatCurrency(displayPrice, settings.currency)}
+                            </span>
+                            {hasVariants && (
+                              <span className="text-[11px] text-[#655B57] font-mono-num">
+                                ({activeVariant?.label})
+                              </span>
+                            )}
+                          </div>
+
+                          {qty > 0 ? (
+                            <div className="inline-flex items-center border border-[#261E24] rounded-md bg-white shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => onUpdateQty(cartKey, -1)}
+                                aria-label={`Remove one ${item.name}`}
+                                className="min-h-[32px] min-w-[28px] flex items-center justify-center text-[#261E24] hover:bg-[#FAF8F6]"
+                              >
+                                <Minus className="w-3 h-3" />
+                              </button>
+                              <span className="w-6 text-center text-xs font-semibold font-mono-num text-[#261E24]">
+                                {qty}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onAddToCart(item, activeVariant?.label, displayPrice)
+                                }
+                                aria-label={`Add one more ${item.name}`}
+                                className="min-h-[32px] min-w-[28px] flex items-center justify-center text-[#261E24] hover:bg-[#FAF8F6]"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onAddToCart(item, activeVariant?.label, displayPrice)
+                              }
+                              className="min-h-[32px] px-3 py-1 rounded-md bg-[#261E24] hover:bg-[#3A2D36] text-white text-xs font-medium transition-colors whitespace-nowrap shrink-0"
+                            >
+                              Add
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
 
           {/* Editorial 2-Column Menu Grid */}
           {groupedMenu.length === 0 ? (
@@ -351,8 +485,11 @@ export function CustomerMenuView({
                   className="bg-white border border-[#E4DDD5] rounded-xl p-5 sm:p-6"
                 >
                   <div className="flex items-baseline justify-between gap-2 pb-3 mb-2 border-b border-[#E4DDD5]">
-                    <h2 className="font-display text-2xl font-semibold text-[#261E24] tracking-tight">
-                      {group.category}
+                    <h2 className="font-display text-2xl font-semibold text-[#261E24] tracking-tight inline-flex items-center gap-2">
+                      <span aria-hidden="true" className="text-xl leading-none">
+                        {getCategoryEmoji(group.category)}
+                      </span>
+                      <span>{group.category}</span>
                     </h2>
                     <span className="text-xs text-[#655B57] whitespace-nowrap shrink-0">
                       {group.section.replace(' Menu', '')} · {group.items.length}
@@ -376,13 +513,16 @@ export function CustomerMenuView({
                       return (
                         <li
                           key={item.id}
-                          className={`py-3.5 first:pt-2 last:pb-1 ${
-                            item.available ? '' : 'opacity-55'
-                          }`}
+                          className={`py-3.5 first:pt-2.5 last:pb-1.5 transition-colors ${
+                            item.featured
+                              ? 'bg-[#FDF9F3] -mx-2.5 px-2.5 rounded-lg my-1 border border-[#EDE2D2]'
+                              : ''
+                          } ${item.available ? '' : 'opacity-55'}`}
                         >
                           <div className="flex items-center gap-3">
                             <div className="flex-1 min-w-0 flex items-baseline gap-2">
                               <span className="text-[15px] font-medium text-[#261E24] leading-snug">
+                                {item.emoji ? `${item.emoji} ` : ''}
                                 {item.name}
                               </span>
                               <span className="hidden sm:block flex-1 menu-leader h-3 min-w-[16px]" aria-hidden="true" />
@@ -466,6 +606,11 @@ export function CustomerMenuView({
                                 </p>
                               )}
                             </div>
+                          )}
+                          {item.featured && (
+                            <p className="text-[11px] font-medium text-[#7D6548] mt-1">
+                              {item.highlightLabel || 'Highlighted'}
+                            </p>
                           )}
                         </li>
                       );

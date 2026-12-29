@@ -1,10 +1,25 @@
-import {useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {onAuthStateChanged, type User} from 'firebase/auth';
 import {Menu, X} from 'lucide-react';
+import {AdminLockGate} from './components/AdminLockGate';
 import {CustomerMenuView} from './components/CustomerMenuView';
 import {MenuStudioView} from './components/MenuStudioView';
 import {OrdersLogView} from './components/OrdersLogView';
 import {QrStudioView} from './components/QrStudioView';
 import {DEFAULT_MENU, DEFAULT_SETTINGS} from './data/phuzionData';
+import {auth, signOutAdmin} from './firebase';
+import {
+  checkIsAdminUser,
+  createOrderInCloud,
+  deleteOrderInCloud,
+  fetchOrdersByDateFromCloud,
+  fetchPublicCatalog,
+  saveCatalogMenuToCloud,
+  saveCatalogSettingsToCloud,
+  subscribeOrdersInCloud,
+  updateOrderPaymentInCloud,
+  updateOrderStatusInCloud,
+} from './services/firestoreSync';
 import {
   AppView,
   CafeSettings,
@@ -12,6 +27,8 @@ import {
   MenuItem,
   OrderRecord,
   OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
 } from './types';
 import {
   loadMenu,
@@ -29,6 +46,13 @@ const NAV_ITEMS: {id: AppView; label: string}[] = [
   {id: 'studio', label: 'Menu Studio'},
   {id: 'orders', label: 'Orders'},
 ];
+
+const VIEW_LABELS: Record<AppView, string> = {
+  menu: 'Order Menu',
+  qr: 'QR Codes',
+  studio: 'Menu Studio',
+  orders: 'Orders & Daily Sales',
+};
 
 function getInitialQueryParams(): {
   zoneParam: string | null;
@@ -50,10 +74,16 @@ export default function App() {
   const [settings, setSettings] = useState<CafeSettings>(() => loadSettings());
   const [menu, setMenu] = useState<MenuItem[]>(() => loadMenu());
   const [orders, setOrders] = useState<OrderRecord[]>(() => loadOrders());
+  const [ordersLoading, setOrdersLoading] = useState(false);
 
   const [view, setView] = useState<AppView>('menu');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [mobileBagOpen, setMobileBagOpen] = useState(false);
+
+  const [authReady, setAuthReady] = useState(false);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [adminUnlocked, setAdminUnlocked] = useState(false);
+
   const [isCustomerQrMode, setIsCustomerQrMode] = useState<boolean>(() => {
     const {zoneParam, isAdminOverride} = getInitialQueryParams();
     return Boolean(zoneParam) && !isAdminOverride;
@@ -77,7 +107,12 @@ export default function App() {
   const [tableLabel, setTableLabel] = useState<string>(() => getInitialQueryParams().tableParam);
   const [cart, setCart] = useState<CartItem[]>([]);
 
-  // Persist to localStorage
+  // Track user-initiated edits so cloud hydration never triggers write-backs
+  const menuDirtyRef = useRef(false);
+  const settingsDirtyRef = useRef(false);
+  const queriedDatesRef = useRef<Set<string>>(new Set());
+
+  // Persist locally as offline fallback
   useEffect(() => {
     saveSettings(settings);
   }, [settings]);
@@ -89,6 +124,127 @@ export default function App() {
   useEffect(() => {
     saveOrders(orders);
   }, [orders]);
+
+  // Listen to Firebase Auth state
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      setCurrentUser(user);
+      if (user) {
+        const isAdmin = await checkIsAdminUser(user);
+        setAdminUnlocked(isAdmin);
+      } else {
+        setAdminUnlocked(false);
+      }
+      setAuthReady(true);
+    });
+    return unsubscribe;
+  }, []);
+
+  // Load live public catalog (menu & cafe settings) once on startup
+  useEffect(() => {
+    let active = true;
+    void fetchPublicCatalog()
+      .then(({menu: cloudMenu, settings: cloudSettings}) => {
+        if (!active) return;
+        if (cloudMenu && cloudMenu.length > 0 && !menuDirtyRef.current) {
+          setMenu(cloudMenu);
+        }
+        if (cloudSettings && !settingsDirtyRef.current) {
+          setSettings((prev) => ({
+            ...prev,
+            ...Object.fromEntries(
+              Object.entries(cloudSettings).filter(([k, v]) =>
+                k === 'upiId' ? typeof v === 'string' && v.trim().length > 0 : v !== undefined
+              )
+            ),
+            zones: cloudSettings.zones || prev.zones,
+          }));
+        }
+      })
+      .catch(() => {
+        // Keep cached/default menu cleanly if offline
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Live orders subscription strictly for authenticated admin
+  useEffect(() => {
+    if (!authReady || !adminUnlocked || isCustomerQrMode) return;
+    setOrdersLoading(true);
+    const unsubscribe = subscribeOrdersInCloud(
+      (cloudOrders) => {
+        setOrders((prev) => {
+          const map = new Map<string, OrderRecord>();
+          cloudOrders.forEach((o) => map.set(o.id, o));
+          // Keep any previously queried historical dates not in the latest 300 window
+          prev.forEach((o) => {
+            if (!map.has(o.id) && o.orderDate && queriedDatesRef.current.has(o.orderDate)) {
+              map.set(o.id, o);
+            }
+          });
+          return Array.from(map.values()).sort((a, b) =>
+            b.createdAt.localeCompare(a.createdAt)
+          );
+        });
+        setOrdersLoading(false);
+      },
+      (err) => {
+        console.error('Live orders sync error:', err.message);
+        setOrdersLoading(false);
+      }
+    );
+    return unsubscribe;
+  }, [authReady, adminUnlocked, isCustomerQrMode]);
+
+  // Debounced cloud sync for admin menu edits
+  useEffect(() => {
+    if (!adminUnlocked || !menuDirtyRef.current) return;
+    const timer = window.setTimeout(() => {
+      void saveCatalogMenuToCloud(menu).catch((err) => {
+        console.error('Failed to sync menu:', err);
+      });
+      menuDirtyRef.current = false;
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [menu, adminUnlocked]);
+
+  // Debounced cloud sync for admin settings edits
+  useEffect(() => {
+    if (!adminUnlocked || !settingsDirtyRef.current) return;
+    const timer = window.setTimeout(() => {
+      void saveCatalogSettingsToCloud(settings).catch((err) => {
+        console.error('Failed to sync settings:', err);
+      });
+      settingsDirtyRef.current = false;
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [settings, adminUnlocked]);
+
+  // Fetch historical date orders on demand (quota-efficient, cached per date)
+  const handleSelectDateQuery = useCallback(
+    (dateKey: string) => {
+      if (!adminUnlocked || queriedDatesRef.current.has(dateKey)) return;
+      queriedDatesRef.current.add(dateKey);
+      void fetchOrdersByDateFromCloud(dateKey)
+        .then((dateOrders) => {
+          if (dateOrders.length === 0) return;
+          setOrders((prev) => {
+            const map = new Map(prev.map((o) => [o.id, o]));
+            dateOrders.forEach((o) => map.set(o.id, o));
+            return Array.from(map.values()).sort((a, b) =>
+              b.createdAt.localeCompare(a.createdAt)
+            );
+          });
+        })
+        .catch((err) => {
+          queriedDatesRef.current.delete(dateKey);
+          console.error('Failed to load orders for date:', dateKey, err);
+        });
+    },
+    [adminUnlocked]
+  );
 
   // Keep active zone valid if floors are edited
   const activeZone = useMemo(() => {
@@ -104,7 +260,29 @@ export default function App() {
     [cart]
   );
 
+  const handleUpdateMenu = (next: MenuItem[]) => {
+    menuDirtyRef.current = true;
+    setMenu(next);
+  };
+
+  const handleUpdateSettings = (next: CafeSettings) => {
+    settingsDirtyRef.current = true;
+    setSettings(next);
+  };
+
+  const handleUnlockAdmin = (user: User) => {
+    setCurrentUser(user);
+    setAdminUnlocked(true);
+  };
+
+  const handleLockAdmin = () => {
+    void signOutAdmin();
+    setAdminUnlocked(false);
+    setView('menu');
+  };
+
   const handleChangeZone = (zoneId: string) => {
+    if (isCustomerQrMode) return;
     setActiveZoneId(zoneId);
     const zone = settings.zones.find((z) => z.id === zoneId);
     if (zone && typeof window !== 'undefined') {
@@ -113,6 +291,11 @@ export default function App() {
       const nextUrl = `${window.location.pathname}?${params.toString()}`;
       window.history.replaceState({}, '', nextUrl);
     }
+  };
+
+  const handleChangeTableLabel = (value: string) => {
+    if (isCustomerQrMode) return;
+    setTableLabel(value);
   };
 
   const handleAddToCart = (item: MenuItem, variantLabel?: string, price?: number) => {
@@ -150,24 +333,72 @@ export default function App() {
 
   const handleClearCart = () => setCart([]);
 
-  const handleOrderSubmitted = (record: OrderRecord) => {
-    setOrders((prev) => [record, ...prev]);
+  const handleOrderSubmitted = (
+    record: OrderRecord,
+    options?: {isAdminEntry?: boolean}
+  ) => {
+    setOrders((prev) => {
+      if (prev.some((o) => o.id === record.id)) return prev;
+      return [record, ...prev];
+    });
+    void createOrderInCloud(record, options).catch((err) => {
+      console.error('Failed to save order to cloud:', err);
+    });
   };
 
   const handleUpdateOrderStatus = (orderId: string, status: OrderStatus) => {
     setOrders((prev) =>
       prev.map((order) => (order.id === orderId ? {...order, status} : order))
     );
+    if (adminUnlocked) {
+      void updateOrderStatusInCloud(orderId, status).catch((err) => {
+        console.error('Failed to update order status:', err);
+      });
+    }
+  };
+
+  const handleUpdateOrderPayment = (
+    orderId: string,
+    paymentStatus: PaymentStatus,
+    paymentMethod?: PaymentMethod
+  ) => {
+    setOrders((prev) =>
+      prev.map((order) =>
+        order.id === orderId
+          ? {
+              ...order,
+              paymentStatus,
+              paymentMethod: paymentStatus === 'Paid' ? paymentMethod || 'UPI' : undefined,
+            }
+          : order
+      )
+    );
+    if (adminUnlocked) {
+      void updateOrderPaymentInCloud(orderId, paymentStatus, paymentMethod).catch((err) => {
+        console.error('Failed to update payment status:', err);
+      });
+    }
+  };
+
+  const handleDeleteOrder = (orderId: string) => {
+    setOrders((prev) => prev.filter((order) => order.id !== orderId));
+    if (adminUnlocked) {
+      void deleteOrderInCloud(orderId).catch((err) => {
+        console.error('Failed to delete order:', err);
+      });
+    }
   };
 
   const handleResetDefaults = () => {
-    setSettings(DEFAULT_SETTINGS);
+    settingsDirtyRef.current = true;
+    menuDirtyRef.current = true;
+    setSettings((prev) => ({...DEFAULT_SETTINGS, adminPin: prev.adminPin}));
     setMenu(DEFAULT_MENU);
     setActiveZoneId(DEFAULT_SETTINGS.zones[0].id);
   };
 
   const handleTestZoneMenu = (zoneId: string, testTable: string) => {
-    handleChangeZone(zoneId);
+    setActiveZoneId(zoneId);
     setTableLabel(testTable);
     setIsCustomerQrMode(false);
     setView('menu');
@@ -191,6 +422,8 @@ export default function App() {
       handleNavigate('menu');
     }
   };
+
+  const needsAdminUnlock = !isCustomerQrMode && view !== 'menu' && !adminUnlocked;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF8F6] text-[#261E24]">
@@ -297,7 +530,7 @@ export default function App() {
             tableLabel={tableLabel}
             mobileBagOpen={mobileBagOpen}
             onChangeZone={handleChangeZone}
-            onChangeTableLabel={setTableLabel}
+            onChangeTableLabel={handleChangeTableLabel}
             onAddToCart={handleAddToCart}
             onUpdateQty={handleUpdateQty}
             onClearCart={handleClearCart}
@@ -308,32 +541,50 @@ export default function App() {
           />
         )}
 
-        {!isCustomerQrMode && view === 'qr' && (
+        {needsAdminUnlock && (
+          <AdminLockGate
+            cafeName={settings.name}
+            targetLabel={VIEW_LABELS[view]}
+            currentUser={currentUser}
+            authReady={authReady}
+            onUnlock={handleUnlockAdmin}
+            onBackToMenu={() => handleNavigate('menu')}
+          />
+        )}
+
+        {!isCustomerQrMode && adminUnlocked && view === 'qr' && (
           <QrStudioView
             settings={settings}
-            onUpdateBaseUrl={(url) =>
-              setSettings((prev) => ({...prev, publicBaseUrl: url}))
-            }
+            onUpdateBaseUrl={(url) => {
+              settingsDirtyRef.current = true;
+              setSettings((prev) => ({...prev, publicBaseUrl: url}));
+            }}
             onTestZoneMenu={handleTestZoneMenu}
           />
         )}
 
-        {!isCustomerQrMode && view === 'studio' && (
+        {!isCustomerQrMode && adminUnlocked && view === 'studio' && (
           <MenuStudioView
             settings={settings}
             menu={menu}
-            onUpdateSettings={setSettings}
-            onUpdateMenu={setMenu}
+            onUpdateSettings={handleUpdateSettings}
+            onUpdateMenu={handleUpdateMenu}
             onResetDefaults={handleResetDefaults}
+            onLockAdmin={handleLockAdmin}
           />
         )}
 
-        {!isCustomerQrMode && view === 'orders' && (
+        {!isCustomerQrMode && adminUnlocked && view === 'orders' && (
           <OrdersLogView
             settings={settings}
             orders={orders}
+            ordersLoading={ordersLoading}
+            onSelectDateQuery={handleSelectDateQuery}
+            onAddOrder={handleOrderSubmitted}
             onUpdateStatus={handleUpdateOrderStatus}
-            onClearOrders={() => setOrders([])}
+            onUpdatePayment={handleUpdateOrderPayment}
+            onDeleteOrder={handleDeleteOrder}
+            onLockAdmin={handleLockAdmin}
             onGoToMenu={() => handleNavigate('menu')}
           />
         )}

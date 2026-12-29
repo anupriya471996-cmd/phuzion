@@ -1,0 +1,209 @@
+{
+  "entities": {
+    "Order": {
+      "title": "Order",
+      "description": "A customer or staff-logged cafe order with daily sales date, items, total, order status, and payment status.",
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-]+$",
+          "description": "Short human-readable order reference (e.g. PHZ-1234)."
+        },
+        "orderDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Local business date string YYYY-MM-DD for daily sales reporting."
+        },
+        "zoneId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Floor zone identifier (e.g. ground, second, terrace)."
+        },
+        "zoneLabel": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Display label for the floor zone."
+        },
+        "tableLabel": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Optional table or seat label."
+        },
+        "customerName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional customer name (PII, admin read only)."
+        },
+        "customerPhone": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Optional customer phone number (PII, admin read only)."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional preparation note."
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list (1 to 40) of ordered item objects."
+        },
+        "total": {
+          "type": "number",
+          "description": "Order total amount in cafe currency (1 to 500000)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Placed", "Received", "Preparing", "Served", "Cancelled"],
+          "description": "Fulfillment status of the order."
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["Pending", "Paid"],
+          "description": "Payment collection status."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["UPI", "Cash", "Card"],
+          "description": "Optional payment method when paymentStatus is Paid."
+        },
+        "preferredPayment": {
+          "type": "string",
+          "enum": ["UPI", "Cash"],
+          "description": "Customer chosen payment mode at checkout (UPI or Cash)."
+        },
+        "paymentApp": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Optional UPI app chosen by the customer (e.g. GPay, PhonePe, Paytm, UPI)."
+        },
+        "whatsappMessage": {
+          "type": "string",
+          "maxLength": 3000,
+          "description": "Formatted WhatsApp order text (no timestamp)."
+        },
+        "whatsappUrl": {
+          "type": "string",
+          "maxLength": 4000,
+          "pattern": "^(|https://wa\\.me/.*)$",
+          "description": "Pre-filled wa.me link for the order."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when order was created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when order was last updated."
+        }
+      },
+      "required": [
+        "ref",
+        "orderDate",
+        "zoneId",
+        "zoneLabel",
+        "tableLabel",
+        "customerName",
+        "customerPhone",
+        "note",
+        "items",
+        "total",
+        "status",
+        "paymentStatus",
+        "whatsappMessage",
+        "whatsappUrl",
+        "createdAt"
+      ]
+    },
+    "CatalogMenu": {
+      "title": "CatalogMenu",
+      "description": "Publicly readable cafe menu items array (bounded to 250 items) editable only by admin.",
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "description": "Bounded list (0 to 250) of MenuItem objects."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when menu was last updated."
+        }
+      },
+      "required": ["items", "updatedAt"]
+    },
+    "CatalogSettings": {
+      "title": "CatalogSettings",
+      "description": "Publicly readable cafe branding, WhatsApp routing, and floor zone settings (excludes secrets/PIN).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 120 },
+        "countryCode": { "type": "string", "maxLength": 8 },
+        "whatsappNumber": { "type": "string", "maxLength": 20 },
+        "currency": { "type": "string", "maxLength": 8 },
+        "address": { "type": "string", "maxLength": 200 },
+        "greetingNote": { "type": "string", "maxLength": 200 },
+        "publicBaseUrl": { "type": "string", "maxLength": 240 },
+        "upiId": { "type": "string", "maxLength": 100 },
+        "zones": { "type": "array", "description": "Bounded list (1 to 20) of FloorZone objects." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name",
+        "tagline",
+        "countryCode",
+        "whatsappNumber",
+        "currency",
+        "address",
+        "greetingNote",
+        "publicBaseUrl",
+        "zones",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted admin role membership document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Email address of the authorized admin."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Admin role marker."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin entry was created."
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/orders/{orderId}": {
+      "schema": { "$ref": "Order" },
+      "description": "Customer QR orders and staff manual WhatsApp orders. Public create with strict schema; admin-only read, list, update, delete."
+    },
+    "/catalog/{docId}": {
+      "schema": { "$ref": "CatalogMenu" },
+      "description": "Publicly readable cafe menu (docId: 'menu') and public cafe settings (docId: 'settings'). Admin-only write."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "AdminUser" },
+      "description": "Authorized admin UID registry. Admin-managed; self-read allowed for role check."
+    }
+  }
+}

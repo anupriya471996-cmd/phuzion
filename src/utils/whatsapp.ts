@@ -60,10 +60,24 @@ export function buildOrderMessage(params: {
   customerName?: string;
   customerPhone?: string;
   note?: string;
+  preferredPayment?: 'UPI' | 'Cash';
+  paymentApp?: string;
   items: CartItem[];
   total: number;
 }): string {
-  const {settings, ref, zone, tableLabel, customerName, customerPhone, note, items, total} = params;
+  const {
+    settings,
+    ref,
+    zone,
+    tableLabel,
+    customerName,
+    customerPhone,
+    note,
+    preferredPayment,
+    paymentApp,
+    items,
+    total,
+  } = params;
 
   const lines: string[] = [
     `*NEW ORDER — ${settings.name.toUpperCase()} (${settings.tagline})*`,
@@ -92,8 +106,73 @@ export function buildOrderMessage(params: {
   lines.push('');
   lines.push(`*Total: ${formatCurrency(total, settings.currency)}*`);
 
+  if (preferredPayment === 'UPI') {
+    const viaApp = paymentApp && paymentApp.trim() ? ` via ${paymentApp.trim()}` : '';
+    lines.push(`Payment: UPI${viaApp} (please verify payment)`);
+  } else if (preferredPayment === 'Cash') {
+    lines.push('Payment: Cash on Table');
+  }
+
   if (note && note.trim()) {
     lines.push(`Special Note: ${note.trim()}`);
+  }
+
+  return lines.join('\n');
+}
+
+export function buildUpiPayUrl(params: {
+  upiId: string;
+  payeeName: string;
+  amount: number;
+  orderRef: string;
+  appScheme?: 'gpay' | 'phonepe' | 'paytm' | 'upi';
+}): string {
+  const pa = params.upiId.trim();
+  const pn = encodeURIComponent(params.payeeName.trim() || 'Phuzion');
+  const am = Math.max(1, Math.round(params.amount)).toFixed(2);
+  const tn = encodeURIComponent(`Order ${params.orderRef}`);
+  const tr = encodeURIComponent(params.orderRef.replace(/[^A-Za-z0-9]/g, ''));
+  const query = `pa=${encodeURIComponent(pa)}&pn=${pn}&am=${am}&cu=INR&tn=${tn}&tr=${tr}`;
+
+  switch (params.appScheme) {
+    case 'gpay':
+      return `tez://upi/pay?${query}`;
+    case 'phonepe':
+      return `phonepe://pay?${query}`;
+    case 'paytm':
+      return `paytmmp://pay?${query}`;
+    default:
+      return `upi://pay?${query}`;
+  }
+}
+
+export function buildSixHourSalesMessage(params: {
+  settings: CafeSettings;
+  ordersCount: number;
+  totalSale: number;
+  paidAmount: number;
+  pendingAmount: number;
+  topItems: {name: string; qty: number}[];
+  windowLabel: string;
+}): string {
+  const {settings, ordersCount, totalSale, paidAmount, pendingAmount, topItems, windowLabel} =
+    params;
+
+  const lines = [
+    `*6-HOUR SALES SUMMARY — ${settings.name.toUpperCase()}*`,
+    `Window: ${windowLabel}`,
+    `Total Orders: ${ordersCount}`,
+    `Total Sale: ${formatCurrency(totalSale, settings.currency)}`,
+    `Payment Received: ${formatCurrency(paidAmount, settings.currency)}`,
+    `Payment Pending: ${formatCurrency(pendingAmount, settings.currency)}`,
+  ];
+
+  if (topItems.length > 0) {
+    lines.push('');
+    lines.push('*Top Items:*');
+    for (const item of topItems.slice(0, 6)) {
+      lines.push(`• ${item.qty}x ${item.name}`);
+    }
   }
 
   return lines.join('\n');
