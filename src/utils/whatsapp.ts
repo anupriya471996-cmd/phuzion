@@ -60,8 +60,6 @@ export function buildOrderMessage(params: {
   customerName?: string;
   customerPhone?: string;
   note?: string;
-  preferredPayment?: 'UPI' | 'Cash';
-  paymentApp?: string;
   items: CartItem[];
   total: number;
 }): string {
@@ -73,8 +71,6 @@ export function buildOrderMessage(params: {
     customerName,
     customerPhone,
     note,
-    preferredPayment,
-    paymentApp,
     items,
     total,
   } = params;
@@ -106,18 +102,33 @@ export function buildOrderMessage(params: {
   lines.push('');
   lines.push(`*Total: ${formatCurrency(total, settings.currency)}*`);
 
-  if (preferredPayment === 'UPI') {
-    const viaApp = paymentApp && paymentApp.trim() ? ` via ${paymentApp.trim()}` : '';
-    lines.push(`Payment: UPI${viaApp} (please verify payment)`);
-  } else if (preferredPayment === 'Cash') {
-    lines.push('Payment: Cash on Table');
-  }
-
   if (note && note.trim()) {
     lines.push(`Special Note: ${note.trim()}`);
   }
 
   return lines.join('\n');
+}
+
+export function buildPaidConfirmationMessage(params: {
+  settings: CafeSettings;
+  ref: string;
+  zoneLabel: string;
+  tableLabel?: string;
+  total: number;
+  paymentMethod?: string;
+}): string {
+  const {settings, ref, zoneLabel, tableLabel, total, paymentMethod} = params;
+  const location = tableLabel && tableLabel.trim()
+    ? `${zoneLabel} Floor · ${tableLabel.trim()}`
+    : `${zoneLabel} Floor`;
+  return [
+    `*PAYMENT RECEIVED — ${settings.name.toUpperCase()}*`,
+    `Order Ref: #${ref}`,
+    `Location: ${location}`,
+    `Amount Paid: ${formatCurrency(total, settings.currency)}`,
+    `Method: ${paymentMethod || 'UPI'}`,
+    `Status: PAID (Verified)`,
+  ].join('\n');
 }
 
 export function buildUpiPayUrl(params: {
@@ -127,23 +138,27 @@ export function buildUpiPayUrl(params: {
   orderRef: string;
   appScheme?: 'gpay' | 'phonepe' | 'paytm' | 'upi';
 }): string {
-  const pa = params.upiId.trim();
+  // Keep '@' unencoded in pa and omit 'tr' so personal/merchant VPAs like @ptaxis open reliably across apps
+  const pa = params.upiId.trim().replace(/\s+/g, '');
   const pn = encodeURIComponent(params.payeeName.trim() || 'Phuzion');
   const am = Math.max(1, Math.round(params.amount)).toFixed(2);
   const tn = encodeURIComponent(`Order ${params.orderRef}`);
-  const tr = encodeURIComponent(params.orderRef.replace(/[^A-Za-z0-9]/g, ''));
-  const query = `pa=${encodeURIComponent(pa)}&pn=${pn}&am=${am}&cu=INR&tn=${tn}&tr=${tr}`;
+  const query = `pa=${pa}&pn=${pn}&am=${am}&cu=INR&tn=${tn}`;
 
-  switch (params.appScheme) {
-    case 'gpay':
-      return `tez://upi/pay?${query}`;
-    case 'phonepe':
-      return `phonepe://pay?${query}`;
-    case 'paytm':
-      return `paytmmp://pay?${query}`;
-    default:
-      return `upi://pay?${query}`;
+  const isAndroid =
+    typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
+
+  if (isAndroid && params.appScheme && params.appScheme !== 'upi') {
+    const pkgMap: Record<'gpay' | 'phonepe' | 'paytm', string> = {
+      gpay: 'com.google.android.apps.nbu.paisa.user',
+      phonepe: 'com.phonepe.app',
+      paytm: 'net.one97.paytm',
+    };
+    const fallback = encodeURIComponent(`upi://pay?${query}`);
+    return `intent://pay?${query}#Intent;scheme=upi;package=${pkgMap[params.appScheme]};S.browser_fallback_url=${fallback};end`;
   }
+
+  return `upi://pay?${query}`;
 }
 
 export function buildSixHourSalesMessage(params: {

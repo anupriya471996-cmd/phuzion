@@ -868,25 +868,6 @@ export function MenuStudioView({
 
                 <div>
                   <label className="block text-xs font-medium text-[#261E24] mb-1">
-                    UPI ID (for locked-amount customer payments)
-                  </label>
-                  <input
-                    type="text"
-                    value={settings.upiId || ''}
-                    onChange={(e) =>
-                      onUpdateSettings({...settings, upiId: e.target.value.trim()})
-                    }
-                    placeholder="e.g. phuzion@okaxis or 9783390253@ybl"
-                    className="w-full min-h-[40px] px-3 py-2 text-sm font-mono bg-[#FAF8F6] border border-[#E4DDD5] rounded-lg focus:outline-none focus:border-[#261E24]"
-                  />
-                  <p className="text-[11px] text-[#655B57] mt-1">
-                    When added, customers can tap GPay, PhonePe, or Paytm to pay the exact order
-                    total before sending on WhatsApp.
-                  </p>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-[#261E24] mb-1">
                     Location / Address Subtitle
                   </label>
                   <input

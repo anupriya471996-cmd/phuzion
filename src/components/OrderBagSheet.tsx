@@ -1,9 +1,8 @@
 import {useMemo, useState} from 'react';
-import {Banknote, Minus, Plus, Send, Smartphone, Trash2} from 'lucide-react';
-import {CafeSettings, CartItem, FloorZone, OrderRecord, PaymentChoice} from '../types';
+import {Minus, Plus, Send, Trash2} from 'lucide-react';
+import {CafeSettings, CartItem, FloorZone, OrderRecord} from '../types';
 import {
   buildOrderMessage,
-  buildUpiPayUrl,
   buildWhatsAppUrl,
   formatCurrency,
   generateOrderRef,
@@ -22,13 +21,6 @@ interface OrderBagSheetProps {
   onCloseMobileSheet?: () => void;
   isCustomerQrMode?: boolean;
 }
-
-const UPI_APPS: {id: 'gpay' | 'phonepe' | 'paytm' | 'upi'; label: string}[] = [
-  {id: 'gpay', label: 'Google Pay'},
-  {id: 'phonepe', label: 'PhonePe'},
-  {id: 'paytm', label: 'Paytm'},
-  {id: 'upi', label: 'Other UPI'},
-];
 
 export function OrderBagSheet({
   settings,
@@ -49,12 +41,6 @@ export function OrderBagSheet({
   const [draftRef, setDraftRef] = useState(() => generateOrderRef());
   const [lastOrder, setLastOrder] = useState<OrderRecord | null>(null);
 
-  const hasUpiId = Boolean(settings.upiId && settings.upiId.trim());
-  const [paymentChoice, setPaymentChoice] = useState<PaymentChoice>(() =>
-    hasUpiId ? 'UPI' : 'Cash'
-  );
-  const [selectedUpiApp, setSelectedUpiApp] = useState<string>('');
-
   const total = useMemo(
     () => cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
     [cart]
@@ -64,8 +50,6 @@ export function OrderBagSheet({
     () => cart.reduce((sum, item) => sum + item.quantity, 0),
     [cart]
   );
-
-  const effectivePaymentChoice: PaymentChoice = hasUpiId ? paymentChoice : 'Cash';
 
   const orderMessage = useMemo(
     () =>
@@ -77,24 +61,10 @@ export function OrderBagSheet({
         customerName,
         customerPhone,
         note,
-        preferredPayment: effectivePaymentChoice,
-        paymentApp: effectivePaymentChoice === 'UPI' ? selectedUpiApp : undefined,
         items: cart,
         total,
       }),
-    [
-      settings,
-      draftRef,
-      activeZone,
-      tableLabel,
-      customerName,
-      customerPhone,
-      note,
-      effectivePaymentChoice,
-      selectedUpiApp,
-      cart,
-      total,
-    ]
+    [settings, draftRef, activeZone, tableLabel, customerName, customerPhone, note, cart, total]
   );
 
   const whatsappUrl = useMemo(
@@ -120,9 +90,6 @@ export function OrderBagSheet({
       total,
       status: 'Placed',
       paymentStatus: 'Pending',
-      preferredPayment: effectivePaymentChoice,
-      paymentApp:
-        effectivePaymentChoice === 'UPI' && selectedUpiApp ? selectedUpiApp : undefined,
       whatsappMessage: orderMessage,
       whatsappUrl,
     };
@@ -130,7 +97,6 @@ export function OrderBagSheet({
     setLastOrder(record);
     onClearCart();
     setNote('');
-    setSelectedUpiApp('');
     setDraftRef(generateOrderRef());
   };
 
@@ -155,14 +121,6 @@ export function OrderBagSheet({
             {' · '}
             <span className="font-mono-num text-[#261E24]">
               {formatCurrency(lastOrder.total, settings.currency)}
-            </span>
-          </p>
-          <p className="text-xs text-[#655B57] mt-1">
-            Payment:{' '}
-            <span className="font-medium text-[#261E24]">
-              {lastOrder.preferredPayment === 'UPI'
-                ? `UPI${lastOrder.paymentApp ? ` (${lastOrder.paymentApp})` : ''} — awaiting cafe confirmation`
-                : 'Cash on Table'}
             </span>
           </p>
         </div>
@@ -254,7 +212,7 @@ export function OrderBagSheet({
         </div>
       ) : (
         <>
-          <ul className="divide-y divide-[#EFEAE4] max-h-[240px] overflow-y-auto pr-1">
+          <ul className="divide-y divide-[#EFEAE4] max-h-[260px] overflow-y-auto pr-1">
             {cart.map((item) => (
               <li key={item.key} className="py-3 flex items-center justify-between gap-3">
                 <div className="min-w-0">
@@ -322,85 +280,6 @@ export function OrderBagSheet({
               placeholder="Special note (less spicy, no onion, extra sugar...)"
               className="w-full min-h-[40px] px-3 py-2 text-xs bg-white border border-[#E4DDD5] rounded-lg text-[#261E24] placeholder:text-[#8E837B] focus:outline-none focus:border-[#261E24]"
             />
-          </div>
-
-          {/* Payment Option (UPI locked amount or Cash) */}
-          <div className="space-y-2.5 pt-2 border-t border-[#E4DDD5]">
-            <p className="text-xs font-medium text-[#261E24]">Payment Option</p>
-            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-[#F2EDE7]">
-              {hasUpiId && (
-                <button
-                  type="button"
-                  onClick={() => setPaymentChoice('UPI')}
-                  className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                    effectivePaymentChoice === 'UPI'
-                      ? 'bg-white text-[#261E24] shadow-xs'
-                      : 'text-[#655B57] hover:text-[#261E24]'
-                  }`}
-                >
-                  <Smartphone className="w-3.5 h-3.5" />
-                  <span>Pay via UPI</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setPaymentChoice('Cash');
-                  setSelectedUpiApp('');
-                }}
-                className={`${hasUpiId ? '' : 'col-span-2'} min-h-[38px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                  effectivePaymentChoice === 'Cash'
-                    ? 'bg-white text-[#261E24] shadow-xs'
-                    : 'text-[#655B57] hover:text-[#261E24]'
-                }`}
-              >
-                <Banknote className="w-3.5 h-3.5" />
-                <span>Pay by Cash</span>
-              </button>
-            </div>
-
-            {hasUpiId && effectivePaymentChoice === 'UPI' && (
-              <div className="space-y-2">
-                <p className="text-[11px] text-[#655B57]">
-                  Opens your app with exact amount{' '}
-                  <span className="font-mono-num font-medium text-[#261E24]">
-                    {formatCurrency(total, settings.currency)}
-                  </span>{' '}
-                  locked, then tap <strong>Send</strong> below.
-                </p>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {UPI_APPS.map((app) => {
-                    const href = buildUpiPayUrl({
-                      upiId: settings.upiId || '',
-                      payeeName: settings.name,
-                      amount: total,
-                      orderRef: draftRef,
-                      appScheme: app.id,
-                    });
-                    const chosen = selectedUpiApp === app.label;
-                    return (
-                      <a
-                        key={app.id}
-                        href={href}
-                        onClick={() => setSelectedUpiApp(app.label)}
-                        className={`min-h-[36px] inline-flex items-center justify-center px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
-                          chosen
-                            ? 'bg-[#FDF9F3] border-[#B48A4A] text-[#261E24]'
-                            : 'bg-white border-[#E4DDD5] text-[#261E24] hover:bg-[#FAF8F6]'
-                        }`}
-                      >
-                        {app.label}
-                      </a>
-                    );
-                  })}
-                </div>
-                {selectedUpiApp && (
-                  <p className="text-[11px] text-[#166534]">
-                    {selectedUpiApp} selected — after paying, tap Send below to notify the cafe.
-                  </p>
-                )}
-              </div>
-            )}
           </div>
 
           {/* Total */}

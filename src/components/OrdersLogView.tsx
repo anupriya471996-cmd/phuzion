@@ -10,6 +10,7 @@ import {
 } from '../types';
 import {downloadOrdersCsv} from '../utils/storage';
 import {
+  buildPaidConfirmationMessage,
   buildSixHourSalesMessage,
   buildWhatsAppUrl,
   formatCurrency,
@@ -1006,26 +1007,50 @@ export function OrdersLogView({
                             </select>
                           )}
                         </div>
-                        {order.preferredPayment && (
-                          <p className="text-[11px] text-[#655B57]">
-                            {order.preferredPayment === 'UPI'
-                              ? `Chosen: UPI${order.paymentApp ? ` (${order.paymentApp})` : ''}`
-                              : 'Chosen: Cash'}
-                          </p>
-                        )}
                       </div>
                     </td>
                     <td className="py-3.5 px-4 sm:px-5 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-2">
-                        {order.whatsappUrl && (
+                        {order.paymentStatus === 'Paid' && (
+                          <a
+                            href={(() => {
+                              const msg = buildPaidConfirmationMessage({
+                                settings,
+                                ref: order.ref,
+                                zoneLabel: order.zoneLabel,
+                                tableLabel: order.tableLabel,
+                                total: order.total,
+                                paymentMethod: order.paymentMethod || 'UPI',
+                              });
+                              const customerDigits = (order.customerPhone || '').replace(/\D/g, '');
+                              if (customerDigits.length >= 10) {
+                                const cc = settings.countryCode.replace(/\D/g, '') || '91';
+                                const fullPhone =
+                                  customerDigits.length === 10
+                                    ? `${cc}${customerDigits}`
+                                    : customerDigits;
+                                return `https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`;
+                              }
+                              return buildWhatsAppUrl(settings, msg);
+                            })()}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Send verified PAID confirmation on WhatsApp"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-[#166534] hover:underline underline-offset-4"
+                          >
+                            <span>Send Paid</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                        {order.paymentStatus !== 'Paid' && order.whatsappUrl && (
                           <a
                             href={order.whatsappUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            title="Open in WhatsApp"
-                            className="inline-flex items-center gap-1 text-xs font-medium text-[#166534] hover:underline underline-offset-4"
+                            title="Open order in WhatsApp"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-[#655B57] hover:text-[#261E24] hover:underline underline-offset-4"
                           >
-                            <span>WhatsApp</span>
+                            <span>Order</span>
                             <ExternalLink className="w-3 h-3" />
                           </a>
                         )}
