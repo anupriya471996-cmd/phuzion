@@ -1,5 +1,5 @@
 import {useMemo, useState} from 'react';
-import {Check, Copy, ExternalLink, Minus, Plus, Trash2} from 'lucide-react';
+import {Minus, Plus, Send, Trash2} from 'lucide-react';
 import {CafeSettings, CartItem, FloorZone, OrderRecord} from '../types';
 import {
   buildOrderMessage,
@@ -19,6 +19,7 @@ interface OrderBagSheetProps {
   onClearCart: () => void;
   onOrderSubmitted: (record: OrderRecord) => void;
   onCloseMobileSheet?: () => void;
+  isCustomerQrMode?: boolean;
 }
 
 export function OrderBagSheet({
@@ -32,12 +33,11 @@ export function OrderBagSheet({
   onClearCart,
   onOrderSubmitted,
   onCloseMobileSheet,
+  isCustomerQrMode = false,
 }: OrderBagSheetProps) {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [note, setNote] = useState('');
-  const [showPreview, setShowPreview] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [draftRef, setDraftRef] = useState(() => generateOrderRef());
   const [lastOrder, setLastOrder] = useState<OrderRecord | null>(null);
 
@@ -71,16 +71,6 @@ export function OrderBagSheet({
     () => buildWhatsAppUrl(settings, orderMessage),
     [settings, orderMessage]
   );
-
-  const handleCopy = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // Clipboard may be restricted in some frames
-    }
-  };
 
   const handleSendOrder = () => {
     if (cart.length === 0) return;
@@ -134,40 +124,16 @@ export function OrderBagSheet({
 
         <p className="text-sm text-[#655B57] leading-relaxed">
           WhatsApp opened with your order ready. Tap <strong>Send</strong> inside WhatsApp to
-          deliver it to {settings.name}. If it did not open automatically, use the button below or
-          copy the message.
+          complete your order.
         </p>
 
-        <div className="space-y-2.5">
-          <a
-            href={lastOrder.whatsappUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#166534] hover:bg-[#14532d] text-white text-sm font-medium transition-colors"
-          >
-            <span>Open WhatsApp Again</span>
-            <ExternalLink className="w-4 h-4" />
-          </a>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => handleCopy(lastOrder.whatsappMessage)}
-              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#E4DDD5] bg-white hover:bg-[#FAF8F6] text-xs font-medium text-[#261E24] transition-colors"
-            >
-              {copied ? <Check className="w-3.5 h-3.5 text-[#166534]" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? 'Copied' : 'Copy Message'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleStartNewOrder}
-              className="min-h-[42px] inline-flex items-center justify-center px-3 py-2 rounded-lg border border-[#E4DDD5] bg-white hover:bg-[#FAF8F6] text-xs font-medium text-[#261E24] transition-colors"
-            >
-              New Order
-            </button>
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={handleStartNewOrder}
+          className="w-full min-h-[44px] inline-flex items-center justify-center px-4 py-2.5 rounded-lg border border-[#E4DDD5] bg-white hover:bg-[#FAF8F6] text-sm font-medium text-[#261E24] transition-colors"
+        >
+          New Order
+        </button>
       </div>
     );
   }
@@ -198,29 +164,33 @@ export function OrderBagSheet({
 
       {/* Floor & Optional Table */}
       <div className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <label className="text-xs font-medium text-[#261E24]">Select Floor</label>
-          <span className="text-xs text-[#655B57]">Sent in WhatsApp alert</span>
-        </div>
-        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-lg bg-[#F2EDE7]">
-          {settings.zones.map((zone) => {
-            const active = zone.id === activeZone.id;
-            return (
-              <button
-                key={zone.id}
-                type="button"
-                onClick={() => onChangeZone(zone.id)}
-                className={`min-h-[38px] px-2 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap truncate ${
-                  active
-                    ? 'bg-white text-[#261E24] shadow-xs'
-                    : 'text-[#655B57] hover:text-[#261E24]'
-                }`}
-              >
-                {zone.label}
-              </button>
-            );
-          })}
-        </div>
+        {!isCustomerQrMode && (
+          <>
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-[#261E24]">Select Floor</label>
+              <span className="text-xs text-[#655B57]">Sent in WhatsApp alert</span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-lg bg-[#F2EDE7]">
+              {settings.zones.map((zone) => {
+                const active = zone.id === activeZone.id;
+                return (
+                  <button
+                    key={zone.id}
+                    type="button"
+                    onClick={() => onChangeZone(zone.id)}
+                    className={`min-h-[38px] px-2 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap truncate ${
+                      active
+                        ? 'bg-white text-[#261E24] shadow-xs'
+                        : 'text-[#655B57] hover:text-[#261E24]'
+                    }`}
+                  >
+                    {zone.label}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
 
         <input
           type="text"
@@ -319,47 +289,17 @@ export function OrderBagSheet({
             </span>
           </div>
 
-          {/* Live WhatsApp Message Preview Toggle */}
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={() => setShowPreview((prev) => !prev)}
-              className="text-xs font-medium text-[#655B57] hover:text-[#261E24] underline underline-offset-4"
-            >
-              {showPreview ? 'Hide WhatsApp message preview' : 'Preview WhatsApp message'}
-            </button>
-            {showPreview && (
-              <pre className="p-3 rounded-lg bg-[#F5F1EC] border border-[#E4DDD5] text-[11px] leading-relaxed text-[#261E24] font-mono whitespace-pre-wrap break-words max-h-48 overflow-y-auto">
-                {orderMessage}
-              </pre>
-            )}
-          </div>
-
-          {/* Actions */}
-          <div className="space-y-2">
-            <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={handleSendOrder}
-              className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-[#166534] hover:bg-[#14532d] active:scale-[0.99] text-white text-sm font-semibold transition-all"
-            >
-              <span>Send Order on WhatsApp</span>
-              <ExternalLink className="w-4 h-4" />
-            </a>
-
-            <button
-              type="button"
-              onClick={() => handleCopy(orderMessage)}
-              className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#E4DDD5] bg-white hover:bg-[#FAF8F6] text-xs font-medium text-[#261E24] transition-colors"
-            >
-              {copied ? <Check className="w-3.5 h-3.5 text-[#166534]" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copied ? 'Order Message Copied' : 'Copy Order Message'}</span>
-            </button>
-            <p className="text-[11px] text-[#655B57] text-center">
-              Opens WhatsApp pre-filled — just tap Send to confirm your order.
-            </p>
-          </div>
+          {/* Single Direct Send Action */}
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={handleSendOrder}
+            className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-[#166534] hover:bg-[#14532d] active:scale-[0.99] text-white text-sm font-semibold transition-all"
+          >
+            <span>Send</span>
+            <Send className="w-4 h-4" />
+          </a>
         </>
       )}
     </div>

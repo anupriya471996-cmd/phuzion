@@ -192,26 +192,26 @@ export function CustomerMenuView({
                 </div>
               </div>
 
-              <div className="flex flex-wrap sm:flex-col items-stretch sm:items-end gap-2.5 shrink-0">
-                <a
-                  href={directChatUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#166534] hover:bg-[#14532d] text-white text-xs font-medium transition-colors whitespace-nowrap shrink-0"
-                >
-                  <span>Chat on WhatsApp</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setPhotosOpen(true)}
-                    className="min-h-[36px] inline-flex items-center gap-1.5 text-xs font-medium text-[#655B57] hover:text-[#261E24] underline underline-offset-4 whitespace-nowrap shrink-0"
+              {!isCustomerQrMode && (
+                <div className="flex flex-wrap sm:flex-col items-stretch sm:items-end gap-2.5 shrink-0">
+                  <a
+                    href={directChatUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#166534] hover:bg-[#14532d] text-white text-xs font-medium transition-colors whitespace-nowrap shrink-0"
                   >
-                    <ImageIcon className="w-3.5 h-3.5" />
-                    <span>Menu Photos</span>
-                  </button>
-                  {!isCustomerQrMode && (
+                    <span>Chat on WhatsApp</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setPhotosOpen(true)}
+                      className="min-h-[36px] inline-flex items-center gap-1.5 text-xs font-medium text-[#655B57] hover:text-[#261E24] underline underline-offset-4 whitespace-nowrap shrink-0"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      <span>Menu Photos</span>
+                    </button>
                     <button
                       type="button"
                       onClick={onGoToQrCodes}
@@ -219,44 +219,46 @@ export function CustomerMenuView({
                     >
                       Floor QR Codes
                     </button>
-                  )}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
-            {/* Active Floor Bar */}
-            <div className="mt-6 pt-5 border-t border-[#EFEAE4] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="text-xs font-medium text-[#655B57]">Ordering from:</span>
-                <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#F2EDE7]">
-                  {settings.zones.map((zone) => {
-                    const active = zone.id === activeZone.id;
-                    return (
-                      <button
-                        key={zone.id}
-                        type="button"
-                        onClick={() => onChangeZone(zone.id)}
-                        className={`min-h-[36px] px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                          active
-                            ? 'bg-white text-[#261E24] shadow-xs'
-                            : 'text-[#655B57] hover:text-[#261E24]'
-                        }`}
-                      >
-                        {zone.label}
-                      </button>
-                    );
-                  })}
+            {/* Active Floor Bar (owner preview only — locked automatically in customer QR mode) */}
+            {!isCustomerQrMode && (
+              <div className="mt-6 pt-5 border-t border-[#EFEAE4] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-xs font-medium text-[#655B57]">Ordering from:</span>
+                  <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#F2EDE7]">
+                    {settings.zones.map((zone) => {
+                      const active = zone.id === activeZone.id;
+                      return (
+                        <button
+                          key={zone.id}
+                          type="button"
+                          onClick={() => onChangeZone(zone.id)}
+                          className={`min-h-[36px] px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                            active
+                              ? 'bg-white text-[#261E24] shadow-xs'
+                              : 'text-[#655B57] hover:text-[#261E24]'
+                          }`}
+                        >
+                          {zone.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
 
-              <input
-                type="text"
-                value={tableLabel}
-                onChange={(e) => onChangeTableLabel(e.target.value)}
-                placeholder="Table / seat label (optional)"
-                className="w-full sm:w-56 min-h-[40px] px-3 py-1.5 text-xs bg-[#FAF8F6] border border-[#E4DDD5] rounded-lg text-[#261E24] placeholder:text-[#8E837B] focus:outline-none focus:border-[#261E24]"
-              />
-            </div>
+                <input
+                  type="text"
+                  value={tableLabel}
+                  onChange={(e) => onChangeTableLabel(e.target.value)}
+                  placeholder="Table / seat label (optional)"
+                  className="w-full sm:w-56 min-h-[40px] px-3 py-1.5 text-xs bg-[#FAF8F6] border border-[#E4DDD5] rounded-lg text-[#261E24] placeholder:text-[#8E837B] focus:outline-none focus:border-[#261E24]"
+                />
+              </div>
+            )}
           </section>
 
           {/* Search & Category Filter Controls */}
@@ -487,6 +489,7 @@ export function CustomerMenuView({
             onUpdateQty={onUpdateQty}
             onClearCart={onClearCart}
             onOrderSubmitted={onOrderSubmitted}
+            isCustomerQrMode={isCustomerQrMode}
           />
         </aside>
       </div>
@@ -551,13 +554,16 @@ export function CustomerMenuView({
                 onClearCart={onClearCart}
                 onOrderSubmitted={onOrderSubmitted}
                 onCloseMobileSheet={() => onSetMobileBagOpen(false)}
+                isCustomerQrMode={isCustomerQrMode}
               />
             </div>
           </div>
         </div>
       )}
 
-      <MenuPhotosModal open={photosOpen} onClose={() => setPhotosOpen(false)} />
+      {!isCustomerQrMode && (
+        <MenuPhotosModal open={photosOpen} onClose={() => setPhotosOpen(false)} />
+      )}
     </div>
   );
 }
