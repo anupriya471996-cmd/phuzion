@@ -1,0 +1,6 @@
+{
+  "name": "Phuzion — QR Menu & WhatsApp Ordering",
+  "description": "Digital QR menu, floor-tagged WhatsApp ordering, and table QR studio for Phuzion The Cafe Bakery.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
