@@ -57,7 +57,7 @@ export const DEFAULT_SETTINGS: CafeSettings = {
       subtitle: 'Open Terrace Seating',
     },
   ],
-  publicBaseUrl: '',
+  publicBaseUrl: 'https://phuzion.anupriya471996.workers.dev',
 };
 
 export const DEFAULT_MENU: MenuItem[] = [

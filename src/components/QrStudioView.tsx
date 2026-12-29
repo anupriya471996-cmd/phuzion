@@ -119,23 +119,15 @@ function ZoneQrCard({
         ? 'Scan to View Menu & Order on WhatsApp'
         : 'Scan to Open WhatsApp Chat & Menu',
       canvas.width / 2,
-      925
-    );
-
-    ctx.fillStyle = '#655B57';
-    ctx.font = '400 22px system-ui, sans-serif';
-    ctx.fillText(
-      `WhatsApp Orders: ${formatDisplayPhone(settings)}`,
-      canvas.width / 2,
-      972
+      935
     );
 
     ctx.fillStyle = '#8E837B';
-    ctx.font = '400 18px system-ui, sans-serif';
+    ctx.font = '400 20px system-ui, sans-serif';
     ctx.fillText(
       'Your floor is automatically tagged in every order',
       canvas.width / 2,
-      1020
+      992
     );
 
     const pngUrl = canvas.toDataURL('image/png');
@@ -191,9 +183,6 @@ function ZoneQrCard({
         {mode === 'menu'
           ? 'Opens menu pre-tagged to this floor'
           : 'Opens WhatsApp chat with floor greeting'}
-      </p>
-      <p className="text-[11px] text-[#655B57] font-mono-num mt-0.5">
-        {formatDisplayPhone(settings)}
       </p>
 
       <div className="print-hide w-full mt-5 space-y-2.5 text-left">
@@ -340,7 +329,7 @@ export function QrStudioView({
 
           <div className="space-y-2">
             <label htmlFor="public-base-url" className="block text-xs font-medium text-[#261E24]">
-              Public Menu URL (update after free hosting)
+              Public Menu URL (used inside QR codes)
             </label>
             <div className="flex items-center gap-2">
               <input

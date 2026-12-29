@@ -64,4 +64,4 @@ export interface OrderRecord {
   whatsappUrl: string;
 }
 
-export type AppView = 'menu' | 'qr' | 'studio' | 'orders' | 'hosting';
+export type AppView = 'menu' | 'qr' | 'studio' | 'orders';

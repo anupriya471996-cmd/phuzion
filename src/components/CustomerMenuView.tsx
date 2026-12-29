@@ -43,6 +43,7 @@ interface CustomerMenuViewProps {
   onOrderSubmitted: (record: OrderRecord) => void;
   onSetMobileBagOpen: (open: boolean) => void;
   onGoToQrCodes: () => void;
+  isCustomerQrMode?: boolean;
 }
 
 export function CustomerMenuView({
@@ -60,6 +61,7 @@ export function CustomerMenuView({
   onOrderSubmitted,
   onSetMobileBagOpen,
   onGoToQrCodes,
+  isCustomerQrMode = false,
 }: CustomerMenuViewProps) {
   const [search, setSearch] = useState('');
   const [sectionFilter, setSectionFilter] = useState<'All' | MenuSection>('All');
@@ -179,8 +181,12 @@ export function CustomerMenuView({
                 </p>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#655B57] pt-1">
                   <span>Floor: {activeZone.label}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono-num">{formatDisplayPhone(settings)}</span>
+                  {!isCustomerQrMode && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono-num">{formatDisplayPhone(settings)}</span>
+                    </>
+                  )}
                   <span aria-hidden="true">·</span>
                   <span>{menu.filter((m) => m.available).length} items available</span>
                 </div>
@@ -205,13 +211,15 @@ export function CustomerMenuView({
                     <ImageIcon className="w-3.5 h-3.5" />
                     <span>Menu Photos</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={onGoToQrCodes}
-                    className="min-h-[36px] inline-flex items-center text-xs font-medium text-[#655B57] hover:text-[#261E24] underline underline-offset-4 whitespace-nowrap shrink-0"
-                  >
-                    Floor QR Codes
-                  </button>
+                  {!isCustomerQrMode && (
+                    <button
+                      type="button"
+                      onClick={onGoToQrCodes}
+                      className="min-h-[36px] inline-flex items-center text-xs font-medium text-[#655B57] hover:text-[#261E24] underline underline-offset-4 whitespace-nowrap shrink-0"
+                    >
+                      Floor QR Codes
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

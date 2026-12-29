@@ -62,12 +62,8 @@ export function buildOrderMessage(params: {
   note?: string;
   items: CartItem[];
   total: number;
-  timestamp?: Date;
 }): string {
   const {settings, ref, zone, tableLabel, customerName, customerPhone, note, items, total} = params;
-  const now = params.timestamp ?? new Date();
-  const timeStr = now.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
-  const dateStr = now.toLocaleDateString([], {day: '2-digit', month: 'short'});
 
   const lines: string[] = [
     `*NEW ORDER — ${settings.name.toUpperCase()} (${settings.tagline})*`,
@@ -99,8 +95,6 @@ export function buildOrderMessage(params: {
   if (note && note.trim()) {
     lines.push(`Special Note: ${note.trim()}`);
   }
-
-  lines.push(`Time: ${dateStr}, ${timeStr}`);
 
   return lines.join('\n');
 }

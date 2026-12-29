@@ -5,7 +5,6 @@ import {
   buildOrderMessage,
   buildWhatsAppUrl,
   formatCurrency,
-  formatDisplayPhone,
   generateOrderRef,
 } from '../utils/whatsapp';
 
@@ -134,9 +133,9 @@ export function OrderBagSheet({
         </div>
 
         <p className="text-sm text-[#655B57] leading-relaxed">
-          Tap send inside WhatsApp to notify {settings.name} at{' '}
-          <span className="font-mono-num text-[#261E24]">{formatDisplayPhone(settings)}</span>.
-          If WhatsApp did not open automatically, use the button below or copy the message.
+          WhatsApp opened with your order ready. Tap <strong>Send</strong> inside WhatsApp to
+          deliver it to {settings.name}. If it did not open automatically, use the button below or
+          copy the message.
         </p>
 
         <div className="space-y-2.5">
@@ -358,7 +357,7 @@ export function OrderBagSheet({
               <span>{copied ? 'Order Message Copied' : 'Copy Order Message'}</span>
             </button>
             <p className="text-[11px] text-[#655B57] text-center">
-              Sends directly to {formatDisplayPhone(settings)} via free WhatsApp chat.
+              Opens WhatsApp pre-filled — just tap Send to confirm your order.
             </p>
           </div>
         </>

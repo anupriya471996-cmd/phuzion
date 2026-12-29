@@ -1,7 +1,6 @@
 import {useEffect, useMemo, useState} from 'react';
 import {Menu, X} from 'lucide-react';
 import {CustomerMenuView} from './components/CustomerMenuView';
-import {FreeHostingView} from './components/FreeHostingView';
 import {MenuStudioView} from './components/MenuStudioView';
 import {OrdersLogView} from './components/OrdersLogView';
 import {QrStudioView} from './components/QrStudioView';
@@ -29,15 +28,21 @@ const NAV_ITEMS: {id: AppView; label: string}[] = [
   {id: 'qr', label: 'QR Codes'},
   {id: 'studio', label: 'Menu Studio'},
   {id: 'orders', label: 'Orders'},
-  {id: 'hosting', label: 'Free Hosting'},
 ];
 
-function getInitialQueryParams(): {zoneParam: string | null; tableParam: string} {
-  if (typeof window === 'undefined') return {zoneParam: null, tableParam: ''};
+function getInitialQueryParams(): {
+  zoneParam: string | null;
+  tableParam: string;
+  isAdminOverride: boolean;
+} {
+  if (typeof window === 'undefined') {
+    return {zoneParam: null, tableParam: '', isAdminOverride: false};
+  }
   const params = new URLSearchParams(window.location.search);
   return {
     zoneParam: params.get('zone')?.trim().toLowerCase() || null,
     tableParam: params.get('table')?.trim() || '',
+    isAdminOverride: params.get('admin') === '1',
   };
 }
 
@@ -49,6 +54,10 @@ export default function App() {
   const [view, setView] = useState<AppView>('menu');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [mobileBagOpen, setMobileBagOpen] = useState(false);
+  const [isCustomerQrMode, setIsCustomerQrMode] = useState<boolean>(() => {
+    const {zoneParam, isAdminOverride} = getInitialQueryParams();
+    return Boolean(zoneParam) && !isAdminOverride;
+  });
 
   const [activeZoneId, setActiveZoneId] = useState<string>(() => {
     const initialSettings = loadSettings();
@@ -160,6 +169,7 @@ export default function App() {
   const handleTestZoneMenu = (zoneId: string, testTable: string) => {
     handleChangeZone(zoneId);
     setTableLabel(testTable);
+    setIsCustomerQrMode(false);
     setView('menu');
     window.scrollTo({top: 0, behavior: 'smooth'});
   };
@@ -196,31 +206,33 @@ export default function App() {
             {settings.name}
           </button>
 
-          {/* Zone 2: Clean single-line text nav links */}
-          <nav
-            aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-7 text-sm font-medium"
-          >
-            {NAV_ITEMS.map((item) => {
-              const active = view === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleNavigate(item.id)}
-                  className={`py-1 whitespace-nowrap shrink-0 transition-colors border-b-2 ${
-                    active
-                      ? 'text-[#261E24] border-[#261E24]'
-                      : 'text-[#655B57] border-transparent hover:text-[#261E24]'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </nav>
+          {/* Zone 2: Clean single-line text nav links (hidden for QR customers) */}
+          {!isCustomerQrMode && (
+            <nav
+              aria-label="Primary navigation"
+              className="hidden md:flex items-center gap-7 text-sm font-medium"
+            >
+              {NAV_ITEMS.map((item) => {
+                const active = view === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleNavigate(item.id)}
+                    className={`py-1 whitespace-nowrap shrink-0 transition-colors border-b-2 ${
+                      active
+                        ? 'text-[#261E24] border-[#261E24]'
+                        : 'text-[#655B57] border-transparent hover:text-[#261E24]'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </nav>
+          )}
 
-          {/* Zone 3: 1 primary action (+ compact mobile menu toggle on small screens) */}
+          {/* Zone 3: 1 primary action (+ compact mobile menu toggle for owners only) */}
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
@@ -234,19 +246,21 @@ export default function App() {
                 : 'Order Menu'}
             </button>
 
-            <button
-              type="button"
-              onClick={() => setMobileNavOpen((prev) => !prev)}
-              aria-label="Toggle navigation menu"
-              className="md:hidden min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-[#E4DDD5] bg-white text-[#261E24]"
-            >
-              {mobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-            </button>
+            {!isCustomerQrMode && (
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen((prev) => !prev)}
+                aria-label="Toggle navigation menu"
+                className="md:hidden min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-[#E4DDD5] bg-white text-[#261E24]"
+              >
+                {mobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Mobile navigation drawer */}
-        {mobileNavOpen && (
+        {/* Mobile navigation drawer (owners only) */}
+        {!isCustomerQrMode && mobileNavOpen && (
           <nav
             aria-label="Mobile navigation"
             className="md:hidden border-t border-[#E4DDD5] bg-white px-4 py-2 grid grid-cols-2 gap-1"
@@ -274,7 +288,7 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1">
-        {view === 'menu' && (
+        {(view === 'menu' || isCustomerQrMode) && (
           <CustomerMenuView
             settings={settings}
             menu={menu}
@@ -290,10 +304,11 @@ export default function App() {
             onOrderSubmitted={handleOrderSubmitted}
             onSetMobileBagOpen={setMobileBagOpen}
             onGoToQrCodes={() => handleNavigate('qr')}
+            isCustomerQrMode={isCustomerQrMode}
           />
         )}
 
-        {view === 'qr' && (
+        {!isCustomerQrMode && view === 'qr' && (
           <QrStudioView
             settings={settings}
             onUpdateBaseUrl={(url) =>
@@ -303,7 +318,7 @@ export default function App() {
           />
         )}
 
-        {view === 'studio' && (
+        {!isCustomerQrMode && view === 'studio' && (
           <MenuStudioView
             settings={settings}
             menu={menu}
@@ -313,7 +328,7 @@ export default function App() {
           />
         )}
 
-        {view === 'orders' && (
+        {!isCustomerQrMode && view === 'orders' && (
           <OrdersLogView
             settings={settings}
             orders={orders}
@@ -322,45 +337,38 @@ export default function App() {
             onGoToMenu={() => handleNavigate('menu')}
           />
         )}
-
-        {view === 'hosting' && (
-          <FreeHostingView
-            settings={settings}
-            onGoToQrCodes={() => handleNavigate('qr')}
-          />
-        )}
       </main>
 
       {/* Quiet Editorial Footer */}
       <footer className="print-hide border-t border-[#E4DDD5] bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#655B57]">
           <p>
-            {settings.name} · {settings.tagline} · WhatsApp{' '}
-            <span className="font-mono-num text-[#261E24]">{formatDisplayPhone(settings)}</span>
+            {settings.name} · {settings.tagline}
+            {!isCustomerQrMode && (
+              <>
+                {' · '}WhatsApp{' '}
+                <span className="font-mono-num text-[#261E24]">{formatDisplayPhone(settings)}</span>
+              </>
+            )}
           </p>
-          <div className="flex flex-wrap items-center gap-4">
-            <button
-              type="button"
-              onClick={() => handleNavigate('qr')}
-              className="hover:text-[#261E24] whitespace-nowrap"
-            >
-              Print QR Tents
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNavigate('studio')}
-              className="hover:text-[#261E24] whitespace-nowrap"
-            >
-              Edit Menu
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNavigate('hosting')}
-              className="hover:text-[#261E24] whitespace-nowrap"
-            >
-              Free Hosting Guide
-            </button>
-          </div>
+          {!isCustomerQrMode && (
+            <div className="flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                onClick={() => handleNavigate('qr')}
+                className="hover:text-[#261E24] whitespace-nowrap"
+              >
+                Print QR Tents
+              </button>
+              <button
+                type="button"
+                onClick={() => handleNavigate('studio')}
+                className="hover:text-[#261E24] whitespace-nowrap"
+              >
+                Edit Menu
+              </button>
+            </div>
+          )}
         </div>
       </footer>
     </div>
